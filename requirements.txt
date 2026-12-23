@@ -4,3 +4,4 @@ pandas>=2.0
 matplotlib>=3.8
 customtkinter>=5.2
 tabulate>=0.9
+proteus2py==0.2.0

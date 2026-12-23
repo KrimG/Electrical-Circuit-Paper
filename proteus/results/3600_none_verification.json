@@ -1,0 +1,27 @@
+{
+  "proteus": {
+    "peak_current_A": 22.600134674471207,
+    "rms_current_A": 3.4111864545044677,
+    "peak_voltage_deviation_V": 1.2438582356810173,
+    "settling_time_after_disturbance_s": 4385.0,
+    "peak_current_reduction_pct": 0.0
+  },
+  "python": {
+    "peak_current_A": 22.600148324981404,
+    "rms_current_A": 3.4111842416445106,
+    "peak_voltage_deviation_V": 1.2408731816563747,
+    "settling_time_after_disturbance_s": 4385.0
+  },
+  "max_abs_error": {
+    "V_V": 0.08263511340544319,
+    "I_R_A": 0.03998473229295639,
+    "I_L_A": 0.0603689477,
+    "I_C_A": 0.060368947739093654
+  },
+  "input_points": 411,
+  "input_error_pct": 0.009987749186086733,
+  "R": 2.0666666666666664,
+  "L": 5.0,
+  "C": 0.001,
+  "topology": "parallel"
+}

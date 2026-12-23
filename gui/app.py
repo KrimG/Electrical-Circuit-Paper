@@ -14,6 +14,7 @@ from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolb
 from matplotlib.figure import Figure
 
 from gui.configuration import SetupPage
+from gui.proteus_page import ProteusPage
 from gui.schematic import draw
 from gui import theme as th
 from gui.space import SidebarSky, StormBanner
@@ -26,7 +27,8 @@ HINTS = {"Dashboard": "Key results for the selected case",
          "Results and comparison": "The same case across simulation environments",
          "Mitigation analysis": "Peak current reduction against the unmitigated case",
          "LTspice circuit": "Circuit and netlist used for the selected case",
-         "Run simulations": "Run MATLAB, Simulink and LTspice and compare them"}
+         "Run simulations": "Run MATLAB, Simulink and LTspice and compare them",
+         "Proteus simulation": "Proteus measurements against the Python reference"}
 SIGNALS = {"V_geo_V": "Geoelectric voltage (V)", "I_A": "Current (A)",
            "V_dev_V": "Voltage deviation (V)"}
 METRICS = {"peak_current_A": "Peak current (A)", "rms_current_A": "RMS current (A)",
@@ -64,7 +66,7 @@ def reduction(cases, case):
     return None if not a or b is None else 100 * (1 - b / a)
 
 
-class App(SetupPage, ctk.CTk):
+class App(ProteusPage, SetupPage, ctk.CTk):
     results_dir = RESULTS
 
     def __init__(self):
@@ -92,7 +94,7 @@ class App(SetupPage, ctk.CTk):
         for name, page in [("Dashboard", self.dashboard), ("Scenario setup", self.setup),
                            ("Results and comparison", self.compare),
                            ("Mitigation analysis", self.mitigation), ("LTspice circuit", self.circuit),
-                           ("Run simulations", self.runner)]:
+                           ("Run simulations", self.runner), ("Proteus simulation", self.proteus)]:
             button = ctk.CTkButton(side, text=name, width=220, height=40, anchor="w",
                                    font=(th.FONT, 14), fg_color="transparent", hover_color=th.EDGE,
                                    command=lambda p=page: self.show(p))
@@ -159,7 +161,7 @@ class App(SetupPage, ctk.CTk):
             self.body.destroy()
         self.body = ctk.CTkFrame(self, fg_color="transparent")
         self.body.grid(row=1, column=1, sticky="nsew", padx=16)
-        if page not in (self.runner, self.setup) and not self.case.get():
+        if page not in (self.runner, self.setup, self.proteus) and not self.case.get():
             ctk.CTkLabel(self.body, text="No results found. Run a simulation, then reload.").pack(pady=60)
         else:
             page()

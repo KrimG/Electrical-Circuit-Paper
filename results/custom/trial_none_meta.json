@@ -1,12 +1,12 @@
 {
-  "created_utc": "2026-12-11T02:05:10.759309+00:00",
+  "created_utc": "2026-12-23T03:23:17.883638+00:00",
   "python": "3.15.2",
   "numpy": "2.5.5",
   "scipy": "1.18.1",
   "metrics": {
-    "peak_current_A": 23.35378106748114,
-    "rms_current_A": 3.5246979622878594,
-    "peak_voltage_deviation_V": 4.670756213496229,
+    "peak_current_A": 22.600832669908353,
+    "rms_current_A": 3.411015818843878,
+    "peak_voltage_deviation_V": 4.520166533981671,
     "settling_time_after_disturbance_s": 4384.0
   },
   "configs": {
@@ -57,7 +57,7 @@
     },
     "R_eq_ohm": 2.0666666666666664,
     "rlc": {
-      "topology": "parallel",
+      "topology": "series",
       "R_ohm": null,
       "L_H": 5.0,
       "C_F": null,

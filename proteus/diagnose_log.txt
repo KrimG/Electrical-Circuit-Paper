@@ -1,0 +1,31 @@
+Proteus folder: C:\Program Files (x86)\Labcenter Electronics\Proteus 8 Professional
+
+=== 3 input points ===
+exit code: 0
+#I:PROSPICE 8.13.00 (Build 32709) (C) Labcenter Electronics 1993-2022.
+#I:Loaded netlist 'C:\Users\ramad\.local\share\proteus2py\exchange\diag3.SDF' for design 'diag'
+
+result file: 1957 bytes, points per probe: [34]
+
+=== 100 input points ===
+exit code: 0
+#I:PROSPICE 8.13.00 (Build 32709) (C) Labcenter Electronics 1993-2022.
+#I:Loaded netlist 'C:\Users\ramad\.local\share\proteus2py\exchange\diag100.SDF' for design 'diag'
+
+result file: 26557 bytes, points per probe: [1264]
+
+=== 1000 input points ===
+exit code: 0
+#I:PROSPICE 8.13.00 (Build 32709) (C) Labcenter Electronics 1993-2022.
+#I:Loaded netlist 'C:\Users\ramad\.local\share\proteus2py\exchange\diag1000.SDF' for design 'diag'
+
+result file: 254017 bytes, points per probe: [12637]
+
+=== 11401 input points ===
+exit code: 0
+#I:PROSPICE 8.13.00 (Build 32709) (C) Labcenter Electronics 1993-2022.
+#I:Loaded netlist 'C:\Users\ramad\.local\share\proteus2py\exchange\diag11401.SDF' for design 'diag'
+#I:Adding +5V power rail for VCC
+
+
+result file: 1250 bytes, points per probe: []
