@@ -1,0 +1,82 @@
+{
+  "created_utc": "2026-12-10T11:56:24Z",
+  "environment": "LTspice (batch, .tran uic)",
+  "metrics": {
+    "peak_current_A": 0.00462246149686425,
+    "rms_current_A": 0.0001365356165535429,
+    "peak_voltage_deviation_V": 46.76161522714993,
+    "settling_time_after_disturbance_s": 165.0
+  },
+  "configs": {
+    "disturbance": {
+      "profile": "storm",
+      "amplitude_nT": -500,
+      "duration_s": 600,
+      "onset_s": 600,
+      "rise_time_s": 120,
+      "recovery_time_s": 1800,
+      "period_s": 300,
+      "azimuth_deg": 0,
+      "background_nT": [
+        20000,
+        0
+      ],
+      "dt_s": 1,
+      "t_end_s": []
+    },
+    "earth": [
+      {
+        "resistivity_ohm_m": 1000,
+        "thickness_m": 20000
+      },
+      {
+        "resistivity_ohm_m": 100,
+        "thickness_m": 80000
+      },
+      {
+        "resistivity_ohm_m": 10,
+        "thickness_m": null
+      }
+    ],
+    "network": {
+      "segments": [
+        200,
+        90
+      ],
+      "R_line_ohm_per_km": 0.02,
+      "R_winding_A_ohm": 0.5,
+      "R_winding_B_ohm": 0.5,
+      "R_ground_A_ohm": 0.2,
+      "R_ground_B_ohm": 0.2,
+      "R_neutral_extra_ohm": 0
+    },
+    "R_eq_ohm": 2.0666666666666664,
+    "rlc": {
+      "topology": "series",
+      "R_ohm": [],
+      "L_H": 5,
+      "C_F": 0.0025,
+      "R_source_ohm": 1.5,
+      "R_L_ohm": 0.5,
+      "R_shunt_ohm": 1000000.0,
+      "C_shunt_F": 0.001,
+      "i0_A": 0,
+      "v0_V": 0,
+      "nonlinear": false,
+      "lambda_sat_Wb": 50,
+      "L_sat_H": 0.5,
+      "solver": "auto",
+      "rtol": 1e-08,
+      "atol": 1e-09
+    },
+    "mitigation": "neutral_blocking_capacitor"
+  },
+  "units": {
+    "t": "s",
+    "B": "nT",
+    "E": "V/km",
+    "V": "V",
+    "I": "A (neutral, = 3 x per-phase)"
+  },
+  "metrics_source": "models.pipeline.metrics"
+}

@@ -1,0 +1,252 @@
+"""LTspice netlist generator for the GIC loop (Stage 4).
+
+Reads the *_meta.json + *.csv files exported by the MATLAB stage and writes one
+LTspice netlist (.cir) plus a PWL file with V_geo(t) per case. Inputs are identical
+to the Simulink stage: V_geo(t) is taken from the MATLAB CSV (column V_geo_V) and the
+already-mitigated network / RLC configuration from the meta JSON.
+
+Circuit (same equations as matlab/rlc_model.m)
+----------------------------------------------
+SERIES    Vgeo -- Rloop -- L1 -- [C1] -- gnd
+          dlam/dt = V - R i - vC,  C dvC/dt = i,  i = f(lam);  i = I(L1), vC = V(n2)
+PARALLEL  Vgeo -- Rs -- node nv;  nv -- Cs -- gnd;  nv -- Rp -- gnd;  nv -- L1 -- RL -- gnd
+          is = (V - v)/Rs,  Cs dv/dt = is - iL - v/Rp,  dlam/dt = v - RL iL;  is = I(Rs)
+NONLINEAR optional behavioural inductor Flux=f(x): slope L below i_sat = lam_sat/L,
+          slope L_sat above (DC-bias saturation proxy only, as in the MATLAB model).
+
+The simulation starts from the stated initial state (``uic``), not from a DC operating
+point, because the MATLAB/Simulink/Python models start from i0, v0 (default 0).
+
+Usage (project root):
+    python -m ltspice.netlist_generator --src results/matlab --out ltspice/netlists
+    python -m ltspice.netlist_generator --example           # writes ltspice/rlc_gic.cir
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+
+OPTIONS = (".options reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1 "
+           "numdgt=15 plotwinsize=0")
+# Series L-C cases ring with a period below 1 s. LTspice's own step control left a
+# 2.5e-3 to 4e-3 current error there, so the step is capped (--max-step overrides).
+SERIES_C_MAX_STEP = 0.001
+
+
+def _num(x) -> str:
+    return f"{float(x):.17g}"
+
+
+def _empty(x) -> bool:
+    return x is None or (isinstance(x, (list, tuple)) and len(x) == 0)
+
+
+# --------------------------------------------------------------------------- PWL
+def write_pwl(path, t, v) -> str:
+    """Write a PWL file (``time value`` per line). Returns a short content hash."""
+    t = np.asarray(t, dtype=float).ravel()
+    v = np.asarray(v, dtype=float).ravel()
+    if t.size != v.size or t.size < 2:
+        raise ValueError("PWL needs matching t and v with at least 2 samples")
+    if np.any(np.diff(t) <= 0):
+        raise ValueError("PWL time must be strictly increasing")
+    if not (np.all(np.isfinite(t)) and np.all(np.isfinite(v))):
+        raise ValueError("PWL data contain NaN/Inf")
+    text = "".join(f"{_num(a)} {_num(b)}\n" for a, b in zip(t, v))
+    Path(path).write_text(text, newline="\n")
+    return hashlib.sha1(text.encode()).hexdigest()[:8]
+
+
+def pwl_hash(t, v) -> str:
+    text = "".join(f"{_num(a)} {_num(b)}\n" for a, b in zip(np.ravel(t), np.ravel(v)))
+    return hashlib.sha1(text.encode()).hexdigest()[:8]
+
+
+# ------------------------------------------------------------------ meta -> circuit
+def circuit_from_meta(meta: dict) -> dict:
+    cfg = meta["configs"]
+    rlc = cfg["rlc"]
+    net = cfg["network"]
+    c = {
+        "topology": rlc["topology"],
+        "L": float(rlc["L_H"]),
+        "i0": float(rlc["i0_A"]),
+        "v0": float(rlc["v0_V"]),
+        "nonlinear": bool(rlc["nonlinear"]),
+        "lam_sat": float(rlc["lambda_sat_Wb"]),
+        "L_sat": float(rlc["L_sat_H"]),
+        "R_ground_A": float(net["R_ground_A_ohm"]),
+        "R_neutral_extra": float(net["R_neutral_extra_ohm"]),
+        "mitigation": cfg.get("mitigation", "none"),
+    }
+    if c["topology"] == "series":
+        R = rlc.get("R_ohm")
+        c["R"] = float(cfg["R_eq_ohm"]) if _empty(R) else float(R)
+        C = rlc.get("C_F")
+        c["C"] = None if _empty(C) else float(C)
+    elif c["topology"] == "parallel":
+        c["Rs"] = float(rlc["R_source_ohm"])
+        c["RL"] = float(rlc["R_L_ohm"])
+        c["Rp"] = float(rlc["R_shunt_ohm"])
+        c["Cs"] = float(rlc["C_shunt_F"])
+    else:
+        raise ValueError(f"unknown topology {c['topology']!r}")
+    if c["L"] <= 0:
+        raise ValueError("L_H must be > 0")
+    if c["nonlinear"] and not (0 < c["L_sat"] <= c["L"] and c["lam_sat"] > 0):
+        raise ValueError("nonlinear model needs lam_sat > 0 and 0 < L_sat <= L")
+    return c
+
+
+def _inductor_spec(c: dict) -> str:
+    if not c["nonlinear"]:
+        # LTspice gives inductors 1 mohm series resistance by default; the models have none
+        spec = "{L_H} Rser=0"
+        if c["i0"] != 0:
+            spec += " ic={i0_A}"
+        return spec
+    isat = c["lam_sat"] / c["L"]
+    # lam(x) = L x - (L - L_sat) (x - limit(x, -isat, isat)); literals only (x is a keyword)
+    return (f"Flux={_num(c['L'])}*x-{_num(c['L'] - c['L_sat'])}"
+            f"*(x-limit(x,{_num(-isat)},{_num(isat)}))")
+
+
+def build_netlist(name: str, c: dict, pwl_file: str, t_stop: float, t_max: float) -> str:
+    L = []
+    L.append(f"* GIC loop netlist - case {name}")
+    L.append("* Generated by ltspice/netlist_generator.py (Stage 4). Do not edit by hand;")
+    L.append("* change the meta JSON / generator instead.")
+    L.append(f"* Mitigation configuration: {c['mitigation']}")
+    L.append("* Source: V_geo(t) from MATLAB export (quasi-DC voltage, NOT an AC source).")
+    L.append("* Neutral-referred single loop; currents are neutral currents.")
+    L.append("*")
+    if c["topology"] == "series":
+        L.append(f".param R_loop={_num(c['R'])}")
+        L.append(f".param L_H={_num(c['L'])}")
+        if c["C"] is not None:
+            L.append(f".param C_F={_num(c['C'])}")
+        if c["i0"] != 0:
+            L.append(f".param i0_A={_num(c['i0'])}")
+        if c["v0"] != 0 and c["C"] is not None:
+            L.append(f".param v0_V={_num(c['v0'])}")
+        L.append("*")
+        L.append(f"Vgeo vg 0 PWL file={pwl_file}")
+        L.append("Rloop vg n1 {R_loop}")
+        if c["C"] is None:
+            L.append(f"L1 n1 0 {_inductor_spec(c)}")
+        else:
+            L.append(f"L1 n1 n2 {_inductor_spec(c)}")
+            cap = "C1 n2 0 {C_F}"
+            if c["v0"] != 0:
+                cap += " ic={v0_V}"
+            L.append(cap)
+        saves = "V(vg) I(L1)" + (" V(n2)" if c["C"] is not None else "")
+    else:
+        L.append(f".param Rs_ohm={_num(c['Rs'])}")
+        L.append(f".param RL_ohm={_num(c['RL'])}")
+        L.append(f".param Rp_ohm={_num(c['Rp'])}")
+        L.append(f".param Cs_F={_num(c['Cs'])}")
+        L.append(f".param L_H={_num(c['L'])}")
+        if c["i0"] != 0:
+            L.append(f".param i0_A={_num(c['i0'])}")
+        if c["v0"] != 0:
+            L.append(f".param v0_V={_num(c['v0'])}")
+        L.append("*")
+        L.append(f"Vgeo vg 0 PWL file={pwl_file}")
+        L.append("Rs vg nv {Rs_ohm}")
+        cap = "Cs nv 0 {Cs_F}"
+        if c["v0"] != 0:
+            cap += " ic={v0_V}"
+        L.append(cap)
+        L.append("Rp nv 0 {Rp_ohm}")
+        L.append(f"L1 nv nl {_inductor_spec(c)}")
+        L.append("RL nl 0 {RL_ohm}")
+        saves = "V(vg) V(nv) I(L1) I(Rs)"
+    if c["nonlinear"] and c["i0"] != 0:
+        L.append("* NOTE: i0 with a Flux inductor is not verified in LTspice; check the first sample.")
+        L.append(f".ic I(L1)={_num(c['i0'])}")
+    L.append("*")
+    L.append(OPTIONS)
+    L.append(f".tran 0 {_num(t_stop)} 0 {_num(t_max)} uic")
+    L.append(f".save {saves}")
+    L.append(".end")
+    return "\n".join(L) + "\n"
+
+
+# ------------------------------------------------------------------- batch driver
+def generate_case(meta_path: Path, csv_path: Path, out_dir: Path, t_max: float | None = None) -> dict:
+    meta = json.loads(Path(meta_path).read_text())
+    import pandas as pd
+    df = pd.read_csv(csv_path)
+    t = df["t"].to_numpy(float)
+    v = df["V_geo_V"].to_numpy(float)
+    name = Path(meta_path).name.replace("_meta.json", "")
+    c = circuit_from_meta(meta)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    pwl_name = f"vgeo_{pwl_hash(t, v)}.pwl"
+    if not (out_dir / pwl_name).exists():
+        write_pwl(out_dir / pwl_name, t, v)
+    if t_max is not None:
+        step = float(t_max)
+    else:
+        step = float(np.min(np.diff(t)))
+        if c["topology"] == "series" and c["C"] is not None:
+            step = min(step, SERIES_C_MAX_STEP)
+    cir = build_netlist(name, c, pwl_name, float(t[-1]), step)
+    cir_path = out_dir / f"{name}.cir"
+    cir_path.write_text(cir, newline="\n")
+    return {"name": name, "cir": cir_path, "pwl": out_dir / pwl_name, "circuit": c}
+
+
+def generate_all(src: Path, out_dir: Path, t_max: float | None = None) -> list[dict]:
+    src = Path(src)
+    metas = sorted(src.glob("*_meta.json"))
+    if not metas:
+        raise FileNotFoundError(f"no *_meta.json in {src}")
+    cases = []
+    for m in metas:
+        csv = m.with_name(m.name.replace("_meta.json", ".csv"))
+        cases.append(generate_case(m, csv, Path(out_dir), t_max))
+    return cases
+
+
+def write_example(out_dir: Path) -> Path:
+    """Stand-alone example rlc_gic.cir with a hypothetical smooth V_geo pulse (placeholder)."""
+    out_dir = Path(out_dir)
+    t = np.arange(0.0, 7201.0, 1.0)
+    v = -40.0 * np.exp(-((t - 1800.0) / 500.0) ** 2)   # hypothetical pulse [V]
+    write_pwl(out_dir / "rlc_gic_vgeo.pwl", t, v)
+    meta = {"configs": {"mitigation": "none", "R_eq_ohm": 2.0666666666666664,
+                        "network": {"R_ground_A_ohm": 0.2, "R_neutral_extra_ohm": 0.0},
+                        "rlc": {"topology": "series", "R_ohm": [], "L_H": 5, "C_F": [],
+                                "i0_A": 0, "v0_V": 0, "nonlinear": False,
+                                "lambda_sat_Wb": 50, "L_sat_H": 0.5}}}
+    c = circuit_from_meta(meta)
+    text = build_netlist("example (hypothetical V_geo pulse, no mitigation)", c,
+                         "rlc_gic_vgeo.pwl", float(t[-1]), 1.0)
+    p = out_dir / "rlc_gic.cir"
+    p.write_text(text, newline="\n")
+    return p
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    ap.add_argument("--src", default="results/matlab", help="folder with *_meta.json and *.csv")
+    ap.add_argument("--out", default="ltspice/netlists", help="output folder for .cir/.pwl")
+    ap.add_argument("--max-step", type=float, default=None, help=".tran Tmax [s] (default: input dt)")
+    ap.add_argument("--example", action="store_true", help="write ltspice/rlc_gic.cir only")
+    a = ap.parse_args(argv)
+    if a.example:
+        print("wrote", write_example(Path(__file__).resolve().parent))
+        return 0
+    cases = generate_all(Path(a.src), Path(a.out), a.max_step)
+    print(f"wrote {len(cases)} netlists to {a.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

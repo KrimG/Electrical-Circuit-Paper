@@ -1,0 +1,85 @@
+{
+  "created_utc": "2026-12-10T10:10:10.005031+00:00",
+  "python": "3.12.3",
+  "numpy": "2.5.4",
+  "scipy": "1.18.1",
+  "metrics": {
+    "peak_current_A": 0.004559242498790504,
+    "rms_current_A": 0.00011816509803154613,
+    "peak_voltage_deviation_V": 46.72223381445507,
+    "settling_time_after_disturbance_s": 95.0
+  },
+  "configs": {
+    "disturbance": {
+      "profile": "storm",
+      "amplitude_nT": -500.0,
+      "duration_s": 3600,
+      "onset_s": 600.0,
+      "rise_time_s": 120.0,
+      "recovery_time_s": 1800.0,
+      "period_s": 300.0,
+      "azimuth_deg": 0.0,
+      "background_nT": [
+        20000.0,
+        0.0
+      ],
+      "dt_s": 1.0,
+      "t_end_s": null
+    },
+    "earth": [
+      {
+        "resistivity_ohm_m": 1000.0,
+        "thickness_m": 20000.0
+      },
+      {
+        "resistivity_ohm_m": 100.0,
+        "thickness_m": 80000.0
+      },
+      {
+        "resistivity_ohm_m": 10.0,
+        "thickness_m": null
+      }
+    ],
+    "network": {
+      "segments": [
+        [
+          200.0,
+          90.0
+        ]
+      ],
+      "R_line_ohm_per_km": 0.02,
+      "R_winding_A_ohm": 0.5,
+      "R_winding_B_ohm": 0.5,
+      "R_ground_A_ohm": 0.2,
+      "R_ground_B_ohm": 0.2,
+      "R_neutral_extra_ohm": 0.0,
+      "R_eq_ohm": 2.0666666666666664
+    },
+    "rlc": {
+      "topology": "series",
+      "R_ohm": null,
+      "L_H": 5.0,
+      "C_F": 0.0025,
+      "R_source_ohm": 1.5,
+      "R_L_ohm": 0.5,
+      "R_shunt_ohm": 1000000.0,
+      "C_shunt_F": 0.001,
+      "i0_A": 0.0,
+      "v0_V": 0.0,
+      "nonlinear": false,
+      "lambda_sat_Wb": 50.0,
+      "L_sat_H": 0.5,
+      "method": "LSODA",
+      "rtol": 1e-08,
+      "atol": 1e-09
+    },
+    "mitigation": "neutral_blocking_capacitor"
+  },
+  "units": {
+    "t": "s",
+    "B": "nT",
+    "E": "V/km",
+    "V": "V",
+    "I": "A (neutral, = 3 x per-phase)"
+  }
+}
